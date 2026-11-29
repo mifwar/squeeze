@@ -20,46 +20,74 @@ export function formatEta(sec: number): string {
   return rem > 0 ? `~${mins}m ${rem}s left` : `~${mins}m left`;
 }
 
+const WINDOW_MS = 6000;
+const DISPLAY_INTERVAL_MS = 1000;
+
 /**
- * Tracks encoding progress and produces a jitter-free remaining-time estimate
- * by blending the overall average rate with an exponentially smoothed recent rate.
+ * Tracks encoding progress and produces a calm, non-jumpy ETA even when
+ * hardware encoders flush frames in uneven bursts (e.g. 4K GOPs on mobile).
  */
 export class ProgressTracker {
   private readonly startMs = performance.now();
-  private lastSampleMs = this.startMs;
-  private lastSampleProgress = 0;
-  private smoothedRate = 0;
+  private readonly samples: Array<{ t: number; p: number }> = [{ t: this.startMs, p: 0 }];
   private progress = 0;
   private processedSec = 0;
+  private smoothedEtaSec: number | null = null;
+  private displayedEtaSec: number | null = null;
+  private lastDisplayMs = 0;
 
   update(progress: number, processedSec: number): void {
     const now = performance.now();
-    const dt = (now - this.lastSampleMs) / 1000;
-    const dp = progress - this.lastSampleProgress;
-    if (dt >= 0.2 && dp > 0) {
-      const instRate = dp / dt;
-      this.smoothedRate = this.smoothedRate > 0 ? this.smoothedRate * 0.7 + instRate * 0.3 : instRate;
-      this.lastSampleMs = now;
-      this.lastSampleProgress = progress;
-    }
-    this.progress = Math.max(0, Math.min(1, progress));
+    const clamped = Math.max(this.progress, Math.min(1, progress));
+    this.progress = clamped;
     this.processedSec = processedSec;
+
+    const last = this.samples[this.samples.length - 1];
+    if (!last || now - last.t >= 400) {
+      this.samples.push({ t: now, p: clamped });
+      const cutoff = now - WINDOW_MS;
+      while (this.samples.length > 2 && this.samples[1]!.t < cutoff) {
+        this.samples.shift();
+      }
+    }
+
+    const elapsedSec = (now - this.startMs) / 1000;
+    if (clamped >= 0.04 && elapsedSec >= 1.5 && clamped < 0.995) {
+      const oldest = this.samples[0]!;
+      const winDt = (now - oldest.t) / 1000;
+      const winDp = clamped - oldest.p;
+
+      const avgRate = clamped / elapsedSec;
+      const winRate = winDt >= 1.5 && winDp > 0 ? winDp / winDt : avgRate;
+      const rate = avgRate * 0.6 + winRate * 0.4;
+
+      if (rate > 0) {
+        const rawEta = (1 - clamped) / rate;
+        this.smoothedEtaSec =
+          this.smoothedEtaSec === null ? rawEta : this.smoothedEtaSec * 0.85 + rawEta * 0.15;
+      }
+    }
   }
 
   snapshot(): { progress: number; finalizing: boolean; statsText: string } {
-    const elapsed = (performance.now() - this.startMs) / 1000;
+    const now = performance.now();
+    const elapsedSec = (now - this.startMs) / 1000;
     const pct = Math.round(this.progress * 100);
     const speed =
-      elapsed > 0.25 && this.processedSec > 0 ? ` · ${(this.processedSec / elapsed).toFixed(1)}×` : '';
+      elapsedSec > 0.5 && this.processedSec > 0
+        ? ` · ${(this.processedSec / elapsedSec).toFixed(1)}×`
+        : '';
 
     if (this.progress >= 0.995) {
       return { progress: this.progress, finalizing: true, statsText: `${pct}% · almost done${speed}` };
     }
 
-    if (this.progress >= 0.03 && elapsed >= 0.5) {
-      const avgRate = this.progress / elapsed;
-      const rate = this.smoothedRate > 0 ? this.smoothedRate * 0.6 + avgRate * 0.4 : avgRate;
-      const eta = formatEta((1 - this.progress) / rate);
+    if (this.smoothedEtaSec !== null) {
+      if (this.displayedEtaSec === null || now - this.lastDisplayMs >= DISPLAY_INTERVAL_MS) {
+        this.displayedEtaSec = this.smoothedEtaSec;
+        this.lastDisplayMs = now;
+      }
+      const eta = formatEta(this.displayedEtaSec);
       if (eta) {
         return { progress: this.progress, finalizing: false, statsText: `${pct}% · ${eta}${speed}` };
       }
@@ -68,7 +96,7 @@ export class ProgressTracker {
     return {
       progress: this.progress,
       finalizing: false,
-      statsText: `${pct}% · ${elapsed.toFixed(1)}s${speed}`,
+      statsText: `${pct}% · ${elapsedSec.toFixed(1)}s${speed}`,
     };
   }
 }
