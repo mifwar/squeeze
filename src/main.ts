@@ -74,6 +74,8 @@ const ui = {
   engineStatusText: byId<HTMLSpanElement>('engine-status-text'),
   dropzone: byId<HTMLDivElement>('dropzone'),
   fileInput: byId<HTMLInputElement>('file-input'),
+  fileInputAny: byId<HTMLInputElement>('file-input-any'),
+  btnBrowseFiles: byId<HTMLButtonElement>('btn-browse-files'),
   fileBar: byId<HTMLDivElement>('file-bar'),
   thumbVideo: byId<HTMLVideoElement>('thumb-video'),
   fileName: byId<HTMLDivElement>('file-name'),
@@ -265,6 +267,7 @@ function clearFile() {
   state.probe = null;
   state.lastResult = null;
   ui.fileInput.value = '';
+  ui.fileInputAny.value = '';
   ui.thumbVideo.removeAttribute('src');
   ui.fileBar.classList.add('hidden');
   ui.resultCard.classList.add('hidden');
@@ -401,6 +404,8 @@ ui.themeToggle.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
   localStorage.setItem('squeeze-theme', next);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', next === 'dark' ? '#0b0b0d' : '#f6f6f4');
 });
 
 ui.dropzone.addEventListener('click', () => ui.fileInput.click());
@@ -410,10 +415,18 @@ ui.dropzone.addEventListener('keydown', (e) => {
     ui.fileInput.click();
   }
 });
+ui.btnBrowseFiles.addEventListener('click', (e) => {
+  e.stopPropagation();
+  ui.fileInputAny.click();
+});
 ui.btnChangeFile.addEventListener('click', () => ui.fileInput.click());
 ui.btnClearFile.addEventListener('click', clearFile);
 ui.fileInput.addEventListener('change', () => {
   const file = ui.fileInput.files?.[0];
+  if (file) void selectFile(file);
+});
+ui.fileInputAny.addEventListener('change', () => {
+  const file = ui.fileInputAny.files?.[0];
   if (file) void selectFile(file);
 });
 
@@ -475,8 +488,32 @@ window.addEventListener('pagehide', () => {
   resultUrl.clear();
 });
 
+async function consumeSharedVideo() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('shared') !== '1' || !('caches' in window)) return;
+
+  window.history.replaceState({}, '', '/');
+  try {
+    const cache = await caches.open('squeeze-share-v1');
+    const res = await cache.match('/_shared-video');
+    if (!res) return;
+    await cache.delete('/_shared-video');
+    const blob = await res.blob();
+    const rawName = res.headers.get('X-File-Name');
+    const name = rawName ? decodeURIComponent(rawName) : 'shared-video.mp4';
+    const file = new File([blob], name, { type: blob.type || 'video/mp4' });
+    await selectFile(file);
+  } catch {
+    // Ignore failed share handoff
+  }
+}
+
 // Init
 async function init() {
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
   bindSegmented<Mode>('mode', setMode);
   bindSegmented<QualityPreset>('quality', (q) => {
     state.custom.quality = q;
@@ -534,6 +571,7 @@ async function init() {
   }
   ui.codecHint.textContent = CODEC_HINTS[state.custom.codec] || '';
   updateRecommendedSummary();
+  await consumeSharedVideo();
 }
 
 void init();

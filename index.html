@@ -4,12 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Squeeze — Local Video Compressor</title>
+    <meta name="description" content="Fast, private, hardware-accelerated video compression right in your browser." />
+    <meta name="theme-color" content="#0b0b0d" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Squeeze" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       (() => {
         const stored = localStorage.getItem('squeeze-theme');
         const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         const theme = stored === 'light' || stored === 'dark' ? stored : prefersDark ? 'dark' : 'light';
         document.documentElement.dataset.theme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#f6f6f4');
       })();
     </script>
     <link rel="stylesheet" href="/src/styles/tokens.css" />
@@ -59,6 +68,7 @@
           <!-- Dropzone -->
           <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Drop a video file or click to browse">
             <input id="file-input" type="file" accept="video/*,.mov,.mp4,.webm,.mkv" hidden />
+            <input id="file-input-any" type="file" hidden />
             <div class="dropzone-inner">
               <div class="drop-icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -70,6 +80,7 @@
                 <span class="drop-title">Drop a video here, or <span class="browse-link">browse</span></span>
                 <span class="drop-sub">MP4, MOV, WebM, MKV · Instant local processing</span>
               </div>
+              <button type="button" class="drop-files-btn" id="btn-browse-files">Open file manager</button>
             </div>
           </div>
 
