@@ -78,6 +78,8 @@ const ui = {
   btnBrowseFiles: byId<HTMLButtonElement>('btn-browse-files'),
   loadingBar: byId<HTMLDivElement>('loading-bar'),
   loadingText: byId<HTMLSpanElement>('loading-text'),
+  loadingStats: byId<HTMLSpanElement>('loading-stats'),
+  loadingFill: byId<HTMLDivElement>('loading-fill'),
   fileBar: byId<HTMLDivElement>('file-bar'),
   thumbVideo: byId<HTMLVideoElement>('thumb-video'),
   fileName: byId<HTMLDivElement>('file-name'),
@@ -225,12 +227,27 @@ function setMode(mode: Mode) {
   }
 }
 
-function setFileLoading(message: string | null) {
+function setFileLoading(message: string | null, loaded = 0, total = 0) {
   if (message) {
     ui.loadingText.textContent = message;
     ui.dropzone.classList.add('hidden');
     ui.fileBar.classList.add('hidden');
     ui.loadingBar.classList.remove('hidden');
+
+    if (total > 0) {
+      const ratio = Math.max(0, Math.min(1, loaded / total));
+      ui.loadingFill.classList.remove('indeterminate');
+      ui.loadingFill.style.transform = `scaleX(${ratio})`;
+      ui.loadingStats.textContent = `${Math.round(ratio * 100)}% · ${formatBytes(loaded)} / ${formatBytes(total)}`;
+    } else if (loaded > 0) {
+      ui.loadingFill.classList.add('indeterminate');
+      ui.loadingFill.style.transform = '';
+      ui.loadingStats.textContent = formatBytes(loaded);
+    } else {
+      ui.loadingFill.classList.add('indeterminate');
+      ui.loadingFill.style.transform = '';
+      ui.loadingStats.textContent = '';
+    }
   } else {
     ui.loadingBar.classList.add('hidden');
   }
@@ -502,14 +519,23 @@ window.addEventListener('pagehide', () => {
   resultUrl.clear();
 });
 
-function claimSharedVideoFromSW(sw: ServiceWorker): Promise<File | null> {
+function claimSharedVideoFromSW(
+  sw: ServiceWorker,
+  onProgress: (loaded: number, total: number) => void
+): Promise<File | null> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const timeout = window.setTimeout(() => resolve(null), 60_000);
+    const timeout = window.setTimeout(() => resolve(null), 120_000);
     channel.port1.onmessage = (event) => {
-      window.clearTimeout(timeout);
-      const file = (event.data as { file?: unknown } | null)?.file;
-      resolve(file instanceof File ? file : null);
+      const msg = event.data as { type?: string; loaded?: number; total?: number; file?: unknown } | null;
+      if (msg?.type === 'progress') {
+        onProgress(msg.loaded ?? 0, msg.total ?? 0);
+        return;
+      }
+      if (msg?.type === 'done') {
+        window.clearTimeout(timeout);
+        resolve(msg.file instanceof File ? msg.file : null);
+      }
     };
     sw.postMessage({ type: 'claim-shared-video' }, [channel.port2]);
   });
@@ -530,7 +556,9 @@ async function consumeSharedVideo() {
       return;
     }
 
-    const file = await claimSharedVideoFromSW(sw);
+    const file = await claimSharedVideoFromSW(sw, (loaded, total) => {
+      setFileLoading('Loading shared video…', loaded, total);
+    });
     if (!file) {
       setFileLoading(null);
       ui.dropzone.classList.remove('hidden');

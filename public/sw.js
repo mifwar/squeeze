@@ -1,7 +1,65 @@
-const APP_CACHE = 'squeeze-app-v2';
+const APP_CACHE = 'squeeze-app-v3';
 
-// Holds the in-flight shared File promise while the SW hands off to the page.
-let pendingSharePromise = null;
+// Holds the active share-target transfer so the SW can stream progress to the page.
+let pendingShare = null;
+
+function readShareWithProgress(request) {
+  const total = Number(request.headers.get('content-length') || 0);
+  const state = {
+    loaded: 0,
+    total,
+    done: false,
+    file: null,
+    port: null,
+    promise: null,
+  };
+
+  let lastNotify = 0;
+  const notifyProgress = (force = false) => {
+    if (!state.port || state.done) return;
+    const now = Date.now();
+    if (!force && now - lastNotify < 80) return;
+    lastNotify = now;
+    state.port.postMessage({ type: 'progress', loaded: state.loaded, total: state.total });
+  };
+
+  const parsePromise = (async () => {
+    try {
+      let formData;
+      if (request.body && typeof TransformStream !== 'undefined') {
+        const counter = new TransformStream({
+          transform(chunk, controller) {
+            state.loaded += chunk.byteLength;
+            notifyProgress();
+            controller.enqueue(chunk);
+          },
+        });
+        const countedStream = request.body.pipeThrough(counter);
+        formData = await new Response(countedStream, { headers: request.headers }).formData();
+      } else {
+        formData = await request.formData();
+      }
+      const file = formData.get('video');
+      state.file = file instanceof File ? file : null;
+      if (state.file && state.total === 0) {
+        state.total = state.file.size;
+        state.loaded = state.file.size;
+      }
+    } catch {
+      state.file = null;
+    } finally {
+      state.done = true;
+      if (state.port) {
+        state.port.postMessage({ type: 'done', file: state.file });
+        state.port = null;
+      }
+    }
+    return state.file;
+  })();
+
+  state.promise = parsePromise;
+  return state;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,22 +84,24 @@ self.addEventListener('message', (event) => {
   const port = event.ports[0];
   if (!port) return;
 
-  const promise = pendingSharePromise;
-  pendingSharePromise = null;
-
-  if (!promise) {
-    port.postMessage({ file: null });
+  const share = pendingShare;
+  if (!share) {
+    port.postMessage({ type: 'done', file: null });
     return;
   }
 
+  if (share.done) {
+    pendingShare = null;
+    port.postMessage({ type: 'done', file: share.file });
+    return;
+  }
+
+  share.port = port;
+  port.postMessage({ type: 'progress', loaded: share.loaded, total: share.total });
   event.waitUntil(
-    promise
-      .then((file) => {
-        port.postMessage({ file: file instanceof File ? file : null });
-      })
-      .catch(() => {
-        port.postMessage({ file: null });
-      })
+    share.promise.finally(() => {
+      if (pendingShare === share) pendingShare = null;
+    })
   );
 });
 
@@ -49,27 +109,17 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Android PWA Web Share Target: redirect IMMEDIATELY so the splash screen
-  // dismisses right away and the app can show its loading indicator while
-  // formData() finishes reading large videos in the background.
+  // Android PWA Web Share Target: redirect immediately so the splash screen
+  // dismisses and stream real byte progress to the page while reading formData.
   if (request.method === 'POST' && url.pathname === '/share-target') {
-    const sharePromise = request
-      .formData()
-      .then((formData) => {
-        const file = formData.get('video');
-        return file instanceof File ? file : null;
-      })
-      .catch(() => null);
-
-    pendingSharePromise = sharePromise;
-    event.waitUntil(sharePromise);
+    pendingShare = readShareWithProgress(request);
+    event.waitUntil(pendingShare.promise);
     event.respondWith(Response.redirect('/?shared=1', 303));
     return;
   }
 
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations so deploys take effect immediately when online
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -85,7 +135,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for hashed /assets/* and static icons/manifest
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;

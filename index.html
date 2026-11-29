@@ -86,8 +86,16 @@
 
           <!-- Loading File State (shown while importing large shared/local videos) -->
           <div class="loading-bar hidden" id="loading-bar" aria-live="polite">
-            <span class="spinner" aria-hidden="true"></span>
-            <span class="loading-text" id="loading-text">Loading shared video…</span>
+            <div class="loading-head">
+              <div class="loading-left">
+                <span class="spinner" aria-hidden="true"></span>
+                <span class="loading-text" id="loading-text">Loading shared video…</span>
+              </div>
+              <span class="loading-stats" id="loading-stats"></span>
+            </div>
+            <div class="progress-track">
+              <div class="loading-fill indeterminate" id="loading-fill"></div>
+            </div>
           </div>
 
           <!-- Selected File Header -->
