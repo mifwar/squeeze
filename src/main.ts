@@ -76,6 +76,8 @@ const ui = {
   fileInput: byId<HTMLInputElement>('file-input'),
   fileInputAny: byId<HTMLInputElement>('file-input-any'),
   btnBrowseFiles: byId<HTMLButtonElement>('btn-browse-files'),
+  loadingBar: byId<HTMLDivElement>('loading-bar'),
+  loadingText: byId<HTMLSpanElement>('loading-text'),
   fileBar: byId<HTMLDivElement>('file-bar'),
   thumbVideo: byId<HTMLVideoElement>('thumb-video'),
   fileName: byId<HTMLDivElement>('file-name'),
@@ -223,9 +225,21 @@ function setMode(mode: Mode) {
   }
 }
 
+function setFileLoading(message: string | null) {
+  if (message) {
+    ui.loadingText.textContent = message;
+    ui.dropzone.classList.add('hidden');
+    ui.fileBar.classList.add('hidden');
+    ui.loadingBar.classList.remove('hidden');
+  } else {
+    ui.loadingBar.classList.add('hidden');
+  }
+}
+
 // File lifecycle
 async function selectFile(file: File) {
   showError(null);
+  setFileLoading(null);
   resultUrl.clear();
   state.lastResult = null;
   ui.resultCard.classList.add('hidden');
@@ -493,18 +507,30 @@ async function consumeSharedVideo() {
   if (params.get('shared') !== '1' || !('caches' in window)) return;
 
   window.history.replaceState({}, '', '/');
+  setFileLoading('Loading shared video…');
   try {
     const cache = await caches.open('squeeze-share-v1');
     const res = await cache.match('/_shared-video');
-    if (!res) return;
-    await cache.delete('/_shared-video');
-    const blob = await res.blob();
+    if (!res) {
+      setFileLoading(null);
+      ui.dropzone.classList.remove('hidden');
+      return;
+    }
     const rawName = res.headers.get('X-File-Name');
     const name = rawName ? decodeURIComponent(rawName) : 'shared-video.mp4';
+    const sizeHeader = Number(res.headers.get('Content-Length') || 0);
+    setFileLoading(
+      sizeHeader > 0 ? `Loading ${name} (${formatBytes(sizeHeader)})…` : `Loading ${name}…`
+    );
+
+    const blob = await res.blob();
+    await cache.delete('/_shared-video');
     const file = new File([blob], name, { type: blob.type || 'video/mp4' });
     await selectFile(file);
   } catch {
-    // Ignore failed share handoff
+    setFileLoading(null);
+    ui.dropzone.classList.remove('hidden');
+    showError('Could not load the shared video. Try picking it directly.');
   }
 }
 
@@ -538,10 +564,14 @@ async function init() {
     true
   );
 
+  // Start loading any shared video immediately in parallel with codec detection
+  const sharedPromise = consumeSharedVideo();
+
   if (typeof VideoEncoder === 'undefined') {
     ui.engineStatus.classList.add('unsupported');
     ui.engineStatusText.textContent = 'WebCodecs unavailable';
     showError('Your browser does not support the WebCodecs API. Try Chrome, Safari, Edge, or Firefox.');
+    await sharedPromise;
     return;
   }
 
@@ -550,6 +580,7 @@ async function init() {
   if (supported.length === 0) {
     ui.engineStatus.classList.add('unsupported');
     ui.engineStatusText.textContent = 'No encoders found';
+    await sharedPromise;
     return;
   }
 
@@ -571,7 +602,7 @@ async function init() {
   }
   ui.codecHint.textContent = CODEC_HINTS[state.custom.codec] || '';
   updateRecommendedSummary();
-  await consumeSharedVideo();
+  await sharedPromise;
 }
 
 void init();

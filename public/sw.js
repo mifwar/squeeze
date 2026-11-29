@@ -39,6 +39,7 @@ self.addEventListener('fetch', (event) => {
             const cache = await caches.open(SHARE_CACHE);
             const headers = new Headers({
               'Content-Type': file.type || 'video/mp4',
+              'Content-Length': String(file.size),
               'X-File-Name': encodeURIComponent(file.name || 'shared-video.mp4'),
             });
             await cache.put(SHARE_KEY, new Response(file, { headers }));
