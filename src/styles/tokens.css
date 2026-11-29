@@ -1,0 +1,121 @@
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --radius-lg: 16px;
+  --radius-md: 11px;
+  --radius-sm: 8px;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  /* Light theme (warm architectural neutral) */
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-subtle: #f1f1ee;
+  --surface-hover: #eaeae6;
+  --border: #e5e5e0;
+  --border-strong: #d4d4cd;
+  --text: #141413;
+  --text-secondary: #5c5c57;
+  --text-muted: #8a8a84;
+
+  --ink: #141413;
+  --ink-fg: #fafaf9;
+  --ink-hover: #2b2b28;
+
+  --seg-bg: #efefec;
+  --seg-thumb: #ffffff;
+  --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+
+  --good: #0f766e;
+  --good-bg: rgba(15, 118, 110, 0.1);
+  --warn: #b45309;
+  --warn-bg: rgba(180, 83, 9, 0.1);
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.09);
+
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.08);
+  --ring: rgba(20, 20, 19, 0.16);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0b0b0d;
+  --surface: #131316;
+  --surface-subtle: #1a1a1f;
+  --surface-hover: #222228;
+  --border: #23232a;
+  --border-strong: #34343e;
+  --text: #f3f3f2;
+  --text-secondary: #a1a1aa;
+  --text-muted: #6c6c76;
+
+  --ink: #f3f3f2;
+  --ink-fg: #0b0b0d;
+  --ink-hover: #dcdcd9;
+
+  --seg-bg: #0e0e11;
+  --seg-thumb: #1f1f26;
+  --seg-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  --good: #34d399;
+  --good-bg: rgba(52, 211, 153, 0.12);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.12);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -16px rgba(0, 0, 0, 0.6);
+  --ring: rgba(243, 243, 242, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 240ms var(--ease-out), color 240ms var(--ease-out);
+}
+.hidden {
+  display: none !important;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

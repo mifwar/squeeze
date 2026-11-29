@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Squeeze — Local Video Compressor</title>
+    <script>
+      (() => {
+        const stored = localStorage.getItem('squeeze-theme');
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const theme = stored === 'light' || stored === 'dark' ? stored : prefersDark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/app.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="2" y="3.5" width="12" height="9" rx="2.2" stroke="currentColor" stroke-width="1.5" />
+              <path d="M5.5 6.5L7.25 8L5.5 9.5M10.5 6.5L8.75 8L10.5 9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <span class="brand-name">squeeze</span>
+          <span class="pill-status" id="engine-status" title="Hardware-accelerated WebCodecs API">
+            <span class="dot"></span>
+            <span id="engine-status-text">Checking WebCodecs…</span>
+          </span>
+        </div>
+
+        <button
+          id="theme-toggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Toggle color theme"
+          title="Toggle light / dark mode"
+        >
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </header>
+
+      <main class="shell">
+        <div class="intro">
+          <h1>Compress video, right in your browser.</h1>
+          <p>Fast, private, hardware-accelerated. Your files never leave your device.</p>
+        </div>
+
+        <section class="card workspace" id="workspace">
+          <!-- Dropzone -->
+          <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Drop a video file or click to browse">
+            <input id="file-input" type="file" accept="video/*,.mov,.mp4,.webm,.mkv" hidden />
+            <div class="dropzone-inner">
+              <div class="drop-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+                  <path d="M20 16.5v1A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-1" />
+                </svg>
+              </div>
+              <div class="drop-copy">
+                <span class="drop-title">Drop a video here, or <span class="browse-link">browse</span></span>
+                <span class="drop-sub">MP4, MOV, WebM, MKV · Instant local processing</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Selected File Header -->
+          <div class="file-bar hidden" id="file-bar">
+            <div class="file-info">
+              <div class="file-thumb">
+                <video id="thumb-video" muted playsinline preload="metadata"></video>
+              </div>
+              <div class="file-text">
+                <div class="file-name" id="file-name">video.mp4</div>
+                <div class="file-meta" id="file-meta">Inspecting…</div>
+              </div>
+            </div>
+            <div class="file-actions">
+              <button class="ghost-btn" id="btn-change-file" type="button">Replace</button>
+              <button class="icon-btn subtle" id="btn-clear-file" type="button" aria-label="Remove file" title="Remove file">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Mode Switch: Recommended vs Custom -->
+          <div class="mode-section">
+            <div class="mode-header">
+              <div class="segmented" data-segmented="mode" role="radiogroup" aria-label="Compression mode">
+                <div class="seg-thumb" aria-hidden="true"></div>
+                <button type="button" class="seg-btn active" data-value="recommended">Recommended</button>
+                <button type="button" class="seg-btn" data-value="custom">Custom</button>
+              </div>
+            </div>
+
+            <!-- Recommended summary (visible in Recommended mode) -->
+            <div class="rec-card" id="rec-card">
+              <div class="rec-copy">
+                <span class="rec-title">Smart defaults</span>
+                <span class="rec-desc" id="rec-desc">Balanced quality · Max 1080p · Plays everywhere (H.264 MP4)</span>
+              </div>
+            </div>
+
+            <!-- Custom Controls (smoothly expands in Custom mode) -->
+            <div class="accordion" id="custom-panel">
+              <div class="accordion-inner">
+                <div class="controls">
+                  <div class="control-group">
+                    <div class="control-label">
+                      <span>Quality</span>
+                      <span class="hint" id="quality-hint">Balanced size &amp; sharpness</span>
+                    </div>
+                    <div class="segmented" data-segmented="quality" role="radiogroup" aria-label="Compression quality">
+                      <div class="seg-thumb" aria-hidden="true"></div>
+                      <button type="button" class="seg-btn" data-value="very_low">Small</button>
+                      <button type="button" class="seg-btn active" data-value="low">Balanced</button>
+                      <button type="button" class="seg-btn" data-value="medium">High</button>
+                      <button type="button" class="seg-btn" data-value="high">Max</button>
+                    </div>
+                  </div>
+
+                  <div class="control-group">
+                    <div class="control-label">
+                      <span>Max Resolution</span>
+                      <span class="hint">Never upscales</span>
+                    </div>
+                    <div class="segmented" data-segmented="res" role="radiogroup" aria-label="Maximum resolution">
+                      <div class="seg-thumb" aria-hidden="true"></div>
+                      <button type="button" class="seg-btn" data-value="0">Original</button>
+                      <button type="button" class="seg-btn active" data-value="1080">1080p</button>
+                      <button type="button" class="seg-btn" data-value="720">720p</button>
+                      <button type="button" class="seg-btn" data-value="480">480p</button>
+                    </div>
+                  </div>
+
+                  <div class="custom-bottom-grid">
+                    <div class="control-group">
+                      <div class="control-label">
+                        <span>Format</span>
+                        <span class="hint" id="codec-hint">Universal playback</span>
+                      </div>
+                      <div class="segmented" data-segmented="codec" role="radiogroup" aria-label="Video codec">
+                        <div class="seg-thumb" aria-hidden="true"></div>
+                        <button type="button" class="seg-btn active" data-value="avc">H.264</button>
+                        <button type="button" class="seg-btn" data-value="hevc">HEVC</button>
+                        <button type="button" class="seg-btn" data-value="vp9">VP9</button>
+                        <button type="button" class="seg-btn" data-value="av1">AV1</button>
+                      </div>
+                    </div>
+
+                    <div class="control-group">
+                      <div class="control-label"><span>Audio</span></div>
+                      <div class="segmented" data-segmented="audio" role="radiogroup" aria-label="Audio track">
+                        <div class="seg-thumb" aria-hidden="true"></div>
+                        <button type="button" class="seg-btn active" data-value="keep">Keep</button>
+                        <button type="button" class="seg-btn" data-value="mute">Mute</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Row -->
+          <div class="action-bar">
+            <button id="btn-compress" class="primary-btn" type="button" disabled>
+              <span class="btn-label">Compress Video</span>
+              <span class="kbd" aria-hidden="true">↵</span>
+            </button>
+            <button id="btn-cancel" class="danger-ghost-btn hidden" type="button">Cancel</button>
+          </div>
+
+          <!-- Progress Drawer -->
+          <div class="progress-area hidden" id="progress-area">
+            <div class="progress-meta">
+              <span class="progress-stage" id="progress-stage">Encoding…</span>
+              <span class="progress-stats" id="progress-stats">0% · 0.0s</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+          </div>
+
+          <!-- Error Banner -->
+          <div class="error-banner hidden" id="error-banner" role="alert"></div>
+        </section>
+
+        <!-- Result Card -->
+        <section class="card result-card hidden" id="result-card">
+          <div class="result-top">
+            <div class="result-headline">
+              <span class="savings-pill" id="savings-pill">-0%</span>
+              <span class="result-summary" id="result-summary">0 MB → 0 MB</span>
+            </div>
+            <div class="result-timing" id="result-timing">0.0s · 0.0× realtime</div>
+          </div>
+
+          <div class="size-compare">
+            <div class="size-row">
+              <span class="size-label">Original</span>
+              <div class="size-track">
+                <div class="size-bar original" style="width: 100%"></div>
+              </div>
+              <span class="size-val" id="bar-orig-val">0 MB</span>
+            </div>
+            <div class="size-row">
+              <span class="size-label">Compressed</span>
+              <div class="size-track">
+                <div class="size-bar compressed" id="bar-comp-fill" style="width: 100%"></div>
+              </div>
+              <span class="size-val" id="bar-comp-val">0 MB</span>
+            </div>
+          </div>
+
+          <div class="player-wrap">
+            <div class="player-bar">
+              <div class="segmented compact" data-segmented="preview" role="radiogroup" aria-label="Preview toggle">
+                <div class="seg-thumb" aria-hidden="true"></div>
+                <button type="button" class="seg-btn active" data-value="compressed">Compressed</button>
+                <button type="button" class="seg-btn" data-value="original">Original</button>
+              </div>
+              <span class="player-spec" id="player-spec">—</span>
+            </div>
+            <video id="result-video" controls playsinline></video>
+          </div>
+
+          <div class="result-actions">
+            <a id="btn-download" class="primary-btn download-btn" href="#" download="compressed.mp4">
+              <svg class="dl-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+              <svg class="check-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <span id="download-label">Download MP4</span>
+            </a>
+            <button id="btn-recompress" class="ghost-btn" type="button">Tweak &amp; re-run</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span class="footer-note">100% client-side · WebCodecs API</span>
+        <a class="footer-credit" href="https://mifwar.com" target="_blank" rel="noopener noreferrer">
+          made by <span>mifwar</span>
+        </a>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
