@@ -256,24 +256,29 @@ function setFileLoading(message: string | null, loaded = 0, total = 0) {
 // File lifecycle
 async function selectFile(file: File) {
   showError(null);
-  setFileLoading(null);
   resultUrl.clear();
   state.lastResult = null;
   ui.resultCard.classList.add('hidden');
+  ui.btnCompress.disabled = true;
 
   state.file = file;
   const url = fileUrl.set(file);
 
-  ui.dropzone.classList.add('hidden');
-  ui.fileBar.classList.remove('hidden');
-  ui.fileName.textContent = file.name;
-  ui.fileMeta.textContent = `${formatBytes(file.size)} · Inspecting…`;
+  setFileLoading(`Loading ${file.name}…`, file.size, 0);
   ui.thumbVideo.src = url;
-  ui.btnCompress.disabled = false;
+
+  const thumbReady = new Promise<void>((resolve) => {
+    const done = () => resolve();
+    ui.thumbVideo.addEventListener('loadedmetadata', done, { once: true });
+    ui.thumbVideo.addEventListener('error', done, { once: true });
+    window.setTimeout(done, 500);
+  });
 
   try {
-    const probe = await probeVideo(file);
+    const [probe] = await Promise.all([probeVideo(file), thumbReady]);
     state.probe = probe;
+    setFileLoading(`Loading ${file.name}…`, file.size, file.size);
+    ui.fileName.textContent = file.name;
     ui.fileMeta.textContent = [
       `${probe.width}×${probe.height}`,
       formatDuration(probe.durationSec),
@@ -284,9 +289,14 @@ async function selectFile(file: File) {
       .join(' · ');
   } catch (err) {
     state.probe = null;
+    ui.fileName.textContent = file.name;
     ui.fileMeta.textContent = formatBytes(file.size);
     showError(err instanceof Error ? err.message : String(err));
   }
+
+  setFileLoading(null);
+  ui.fileBar.classList.remove('hidden');
+  ui.btnCompress.disabled = false;
   updateRecommendedSummary();
 }
 
