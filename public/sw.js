@@ -1,6 +1,7 @@
-const APP_CACHE = 'squeeze-app-v1';
-const SHARE_CACHE = 'squeeze-share-v1';
-const SHARE_KEY = '/_shared-video';
+const APP_CACHE = 'squeeze-app-v2';
+
+// Holds the in-flight shared File promise while the SW hands off to the page.
+let pendingSharePromise = null;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -14,43 +15,55 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((k) => k !== APP_CACHE && k !== SHARE_CACHE)
-          .map((k) => caches.delete(k))
-      )
+      Promise.all(keys.filter((k) => k !== APP_CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'claim-shared-video') return;
+  const port = event.ports[0];
+  if (!port) return;
+
+  const promise = pendingSharePromise;
+  pendingSharePromise = null;
+
+  if (!promise) {
+    port.postMessage({ file: null });
+    return;
+  }
+
+  event.waitUntil(
+    promise
+      .then((file) => {
+        port.postMessage({ file: file instanceof File ? file : null });
+      })
+      .catch(() => {
+        port.postMessage({ file: null });
+      })
+  );
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Android PWA Web Share Target handler
+  // Android PWA Web Share Target: redirect IMMEDIATELY so the splash screen
+  // dismisses right away and the app can show its loading indicator while
+  // formData() finishes reading large videos in the background.
   if (request.method === 'POST' && url.pathname === '/share-target') {
-    event.respondWith(
-      (async () => {
-        try {
-          const formData = await request.formData();
-          const file = formData.get('video');
-          if (file instanceof File) {
-            const cache = await caches.open(SHARE_CACHE);
-            const headers = new Headers({
-              'Content-Type': file.type || 'video/mp4',
-              'Content-Length': String(file.size),
-              'X-File-Name': encodeURIComponent(file.name || 'shared-video.mp4'),
-            });
-            await cache.put(SHARE_KEY, new Response(file, { headers }));
-            return Response.redirect('/?shared=1', 303);
-          }
-        } catch {
-          // Fall through to root
-        }
-        return Response.redirect('/', 303);
-      })()
-    );
+    const sharePromise = request
+      .formData()
+      .then((formData) => {
+        const file = formData.get('video');
+        return file instanceof File ? file : null;
+      })
+      .catch(() => null);
+
+    pendingSharePromise = sharePromise;
+    event.waitUntil(sharePromise);
+    event.respondWith(Response.redirect('/?shared=1', 303));
     return;
   }
 

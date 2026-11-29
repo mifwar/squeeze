@@ -502,30 +502,41 @@ window.addEventListener('pagehide', () => {
   resultUrl.clear();
 });
 
+function claimSharedVideoFromSW(sw: ServiceWorker): Promise<File | null> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timeout = window.setTimeout(() => resolve(null), 60_000);
+    channel.port1.onmessage = (event) => {
+      window.clearTimeout(timeout);
+      const file = (event.data as { file?: unknown } | null)?.file;
+      resolve(file instanceof File ? file : null);
+    };
+    sw.postMessage({ type: 'claim-shared-video' }, [channel.port2]);
+  });
+}
+
 async function consumeSharedVideo() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('shared') !== '1' || !('caches' in window)) return;
+  if (params.get('shared') !== '1' || !('serviceWorker' in navigator)) return;
 
   window.history.replaceState({}, '', '/');
   setFileLoading('Loading shared video…');
   try {
-    const cache = await caches.open('squeeze-share-v1');
-    const res = await cache.match('/_shared-video');
-    if (!res) {
+    const reg = await navigator.serviceWorker.ready;
+    const sw = navigator.serviceWorker.controller ?? reg.active;
+    if (!sw) {
       setFileLoading(null);
       ui.dropzone.classList.remove('hidden');
       return;
     }
-    const rawName = res.headers.get('X-File-Name');
-    const name = rawName ? decodeURIComponent(rawName) : 'shared-video.mp4';
-    const sizeHeader = Number(res.headers.get('Content-Length') || 0);
-    setFileLoading(
-      sizeHeader > 0 ? `Loading ${name} (${formatBytes(sizeHeader)})…` : `Loading ${name}…`
-    );
 
-    const blob = await res.blob();
-    await cache.delete('/_shared-video');
-    const file = new File([blob], name, { type: blob.type || 'video/mp4' });
+    const file = await claimSharedVideoFromSW(sw);
+    if (!file) {
+      setFileLoading(null);
+      ui.dropzone.classList.remove('hidden');
+      return;
+    }
+
     await selectFile(file);
   } catch {
     setFileLoading(null);
