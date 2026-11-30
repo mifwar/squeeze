@@ -112,6 +112,8 @@ const ui = {
 };
 
 const comparePlayer = new ComparePlayer({
+  root: byId<HTMLDivElement>('compare-player'),
+  backdrop: byId<HTMLDivElement>('compare-backdrop'),
   stage: byId<HTMLDivElement>('compare-stage'),
   originalVideo: byId<HTMLVideoElement>('compare-original'),
   compressedVideo: byId<HTMLVideoElement>('compare-compressed'),
@@ -122,6 +124,7 @@ const comparePlayer = new ComparePlayer({
   scrubber: byId<HTMLInputElement>('compare-scrubber'),
   timeLabel: byId<HTMLSpanElement>('compare-time'),
   btnMute: byId<HTMLButtonElement>('btn-mute'),
+  btnExpand: byId<HTMLButtonElement>('btn-expand'),
 });
 
 const fileUrl = createUrlSlot();
@@ -515,8 +518,12 @@ window.addEventListener('keydown', (e) => {
     if (!state.busy) ui.fileInput.click();
   } else if (e.key === 'Enter' && state.file && !state.busy && document.activeElement?.tagName !== 'BUTTON') {
     void runCompression();
-  } else if (e.key === 'Escape' && state.busy) {
-    state.abortController?.abort();
+  } else if (e.key === 'Escape') {
+    if (comparePlayer.isExpanded) {
+      comparePlayer.setExpanded(false);
+    } else if (state.busy) {
+      state.abortController?.abort();
+    }
   }
 });
 

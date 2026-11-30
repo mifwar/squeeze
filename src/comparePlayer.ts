@@ -3,6 +3,8 @@ import { formatDuration } from './format';
 export type CompareViewMode = 'split' | 'compressed' | 'original';
 
 export interface ComparePlayerElements {
+  root: HTMLElement;
+  backdrop: HTMLElement;
   stage: HTMLElement;
   originalVideo: HTMLVideoElement;
   compressedVideo: HTMLVideoElement;
@@ -13,12 +15,14 @@ export interface ComparePlayerElements {
   scrubber: HTMLInputElement;
   timeLabel: HTMLElement;
   btnMute: HTMLButtonElement;
+  btnExpand: HTMLButtonElement;
 }
 
 export class ComparePlayer {
   private readonly el: ComparePlayerElements;
   private mode: CompareViewMode = 'split';
   private splitPct = 50;
+  private expanded = false;
   private rafId = 0;
   private seeking = false;
   private dragging = false;
@@ -70,7 +74,22 @@ export class ComparePlayer {
     }
   }
 
+  setExpanded(expanded: boolean): void {
+    this.expanded = expanded;
+    this.el.root.classList.toggle('expanded', expanded);
+    this.el.backdrop.classList.toggle('hidden', !expanded);
+    this.el.btnExpand.classList.toggle('expanded', expanded);
+    this.el.btnExpand.setAttribute('aria-label', expanded ? 'Exit expanded view' : 'Expand preview');
+    this.el.btnExpand.title = expanded ? 'Exit expanded view (Esc)' : 'Expand preview';
+    document.body.style.overflow = expanded ? 'hidden' : '';
+  }
+
+  get isExpanded(): boolean {
+    return this.expanded;
+  }
+
   dispose(): void {
+    this.setExpanded(false);
     this.stopLoop();
     this.el.originalVideo.pause();
     this.el.compressedVideo.pause();
@@ -209,6 +228,14 @@ export class ComparePlayer {
     btnMute.addEventListener('click', () => {
       compressedVideo.muted = !compressedVideo.muted;
       btnMute.classList.toggle('muted', compressedVideo.muted);
+    });
+
+    this.el.btnExpand.addEventListener('click', () => {
+      this.setExpanded(!this.expanded);
+    });
+
+    this.el.backdrop.addEventListener('click', () => {
+      this.setExpanded(false);
     });
 
     scrubber.addEventListener('input', () => {
