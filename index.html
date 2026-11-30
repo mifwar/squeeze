@@ -23,6 +23,7 @@
     </script>
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
+    <link rel="stylesheet" href="/src/styles/compare.css" />
   </head>
   <body>
     <div class="page">
@@ -253,14 +254,72 @@
 
           <div class="player-wrap">
             <div class="player-bar">
-              <div class="segmented compact" data-segmented="preview" role="radiogroup" aria-label="Preview toggle">
+              <div class="segmented compact" data-segmented="preview" role="radiogroup" aria-label="Preview mode">
                 <div class="seg-thumb" aria-hidden="true"></div>
-                <button type="button" class="seg-btn active" data-value="compressed">Compressed</button>
+                <button type="button" class="seg-btn active" data-value="split">Split</button>
+                <button type="button" class="seg-btn" data-value="compressed">Compressed</button>
                 <button type="button" class="seg-btn" data-value="original">Original</button>
               </div>
               <span class="player-spec" id="player-spec">—</span>
             </div>
-            <video id="result-video" controls playsinline></video>
+
+            <div class="compare-player">
+              <div class="compare-stage" id="compare-stage" data-mode="split">
+                <video id="compare-compressed" class="compare-video compressed" playsinline preload="metadata"></video>
+                <video id="compare-original" class="compare-video original" muted playsinline preload="metadata"></video>
+                <span class="compare-badge left" id="badge-original">ORIGINAL</span>
+                <span class="compare-badge right" id="badge-compressed">COMPRESSED</span>
+                <div
+                  class="compare-divider"
+                  id="compare-divider"
+                  role="slider"
+                  tabindex="0"
+                  aria-label="Drag to compare original and compressed video"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="50"
+                >
+                  <div class="compare-handle" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="m9 18-6-6 6-6M15 6l6 6-6 6" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              <div class="compare-controls">
+                <button type="button" class="ctrl-btn" id="btn-play" aria-label="Play">
+                  <svg class="icon-play" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M7 5.2v13.6a1 1 0 0 0 1.5.86l11.2-6.8a1 1 0 0 0 0-1.72L8.5 4.34A1 1 0 0 0 7 5.2Z" />
+                  </svg>
+                  <svg class="icon-pause" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <rect x="6" y="4" width="4.5" height="16" rx="1.2" />
+                    <rect x="13.5" y="4" width="4.5" height="16" rx="1.2" />
+                  </svg>
+                </button>
+                <input
+                  type="range"
+                  class="compare-scrubber"
+                  id="compare-scrubber"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value="0"
+                  aria-label="Seek video"
+                />
+                <span class="compare-time" id="compare-time">0:00 / 0:00</span>
+                <button type="button" class="ctrl-btn" id="btn-mute" aria-label="Toggle mute">
+                  <svg class="icon-vol-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                  <svg class="icon-vol-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+                    <path d="m22 9-6 6M16 9l6 6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="result-actions">

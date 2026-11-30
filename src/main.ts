@@ -9,11 +9,11 @@ import {
   type QualityPreset,
   type VideoProbe,
 } from './compressor';
+import { ComparePlayer, type CompareViewMode } from './comparePlayer';
 import { ProgressTracker, formatBytes, formatDuration } from './format';
 
 type Mode = 'recommended' | 'custom';
 type AudioMode = 'keep' | 'mute';
-type PreviewMode = 'compressed' | 'original';
 
 interface ActiveConfig {
   codec: VideoCodec;
@@ -105,12 +105,24 @@ const ui = {
   barOrigVal: byId<HTMLSpanElement>('bar-orig-val'),
   barCompVal: byId<HTMLSpanElement>('bar-comp-val'),
   barCompFill: byId<HTMLDivElement>('bar-comp-fill'),
-  resultVideo: byId<HTMLVideoElement>('result-video'),
   playerSpec: byId<HTMLSpanElement>('player-spec'),
   btnDownload: byId<HTMLAnchorElement>('btn-download'),
   downloadLabel: byId<HTMLSpanElement>('download-label'),
   btnRecompress: byId<HTMLButtonElement>('btn-recompress'),
 };
+
+const comparePlayer = new ComparePlayer({
+  stage: byId<HTMLDivElement>('compare-stage'),
+  originalVideo: byId<HTMLVideoElement>('compare-original'),
+  compressedVideo: byId<HTMLVideoElement>('compare-compressed'),
+  divider: byId<HTMLDivElement>('compare-divider'),
+  badgeOriginal: byId<HTMLSpanElement>('badge-original'),
+  badgeCompressed: byId<HTMLSpanElement>('badge-compressed'),
+  btnPlay: byId<HTMLButtonElement>('btn-play'),
+  scrubber: byId<HTMLInputElement>('compare-scrubber'),
+  timeLabel: byId<HTMLSpanElement>('compare-time'),
+  btnMute: byId<HTMLButtonElement>('btn-mute'),
+});
 
 const fileUrl = createUrlSlot();
 const resultUrl = createUrlSlot();
@@ -126,7 +138,7 @@ const state = {
     maxShortSide: RECOMMENDED_MAX_RES,
     audio: 'keep' as AudioMode,
   },
-  previewMode: 'compressed' as PreviewMode,
+  previewMode: 'split' as CompareViewMode,
   busy: false,
   abortController: null as AbortController | null,
   lastResult: null as CompressResult | null,
@@ -302,6 +314,7 @@ async function selectFile(file: File) {
 
 function clearFile() {
   if (state.busy) return;
+  comparePlayer.dispose();
   fileUrl.clear();
   resultUrl.clear();
   state.file = null;
@@ -319,32 +332,14 @@ function clearFile() {
   showError(null);
 }
 
-// Preview A/B toggle
-function updatePreviewSource() {
+function updatePlayerSpec() {
   const res = state.lastResult;
-  if (!res || !resultUrl.value || !fileUrl.value) return;
-
-  const currentTime = ui.resultVideo.currentTime;
-  const wasPlaying = !ui.resultVideo.paused;
-
-  if (state.previewMode === 'compressed') {
-    ui.resultVideo.src = resultUrl.value;
-    ui.playerSpec.textContent = `${res.outWidth}×${res.outHeight} · ${res.codec.toUpperCase()} · ${formatBytes(res.outputBytes)}`;
-  } else {
-    ui.resultVideo.src = fileUrl.value;
+  if (!res) return;
+  if (state.previewMode === 'original') {
     ui.playerSpec.textContent = `${res.width}×${res.height} · Original · ${formatBytes(res.inputBytes)}`;
+  } else {
+    ui.playerSpec.textContent = `${res.outWidth}×${res.outHeight} · ${res.codec.toUpperCase()} · ${formatBytes(res.outputBytes)}`;
   }
-
-  ui.resultVideo.addEventListener(
-    'loadedmetadata',
-    () => {
-      if (currentTime > 0 && currentTime < ui.resultVideo.duration) {
-        ui.resultVideo.currentTime = currentTime;
-      }
-      if (wasPlaying) void ui.resultVideo.play();
-    },
-    { once: true }
-  );
 }
 
 // Compression
@@ -421,8 +416,8 @@ function renderResult(res: CompressResult) {
   ui.barCompFill.classList.toggle('larger', isLarger);
   ui.barCompFill.style.width = '100%';
 
-  state.previewMode = 'compressed';
-  setSegmentedValue('preview', 'compressed');
+  state.previewMode = 'split';
+  setSegmentedValue('preview', 'split');
 
   const stem = (state.file?.name || 'video').replace(/\.[^.]+$/, '');
   ui.btnDownload.href = resultUrl.value ?? '#';
@@ -431,7 +426,11 @@ function renderResult(res: CompressResult) {
   ui.downloadLabel.textContent = `Download MP4 (${formatBytes(res.outputBytes)})`;
 
   ui.resultCard.classList.remove('hidden');
-  updatePreviewSource();
+  if (fileUrl.value && resultUrl.value) {
+    const hasAudio = Boolean(state.probe?.hasAudio) && !getActiveConfig().muteAudio;
+    comparePlayer.load(fileUrl.value, resultUrl.value, hasAudio);
+  }
+  updatePlayerSpec();
 
   void ui.barCompFill.offsetWidth;
   requestAnimationFrame(() => {
@@ -604,11 +603,12 @@ async function init() {
   bindSegmented<AudioMode>('audio', (a) => {
     state.custom.audio = a;
   });
-  bindSegmented<PreviewMode>(
+  bindSegmented<CompareViewMode>(
     'preview',
     (p) => {
       state.previewMode = p;
-      updatePreviewSource();
+      comparePlayer.setMode(p);
+      updatePlayerSpec();
     },
     true
   );
