@@ -1,7 +1,7 @@
 {
   "name": "Squeeze — Local Video Compressor",
   "short_name": "Squeeze",
-  "description": "Fast, private, hardware-accelerated video compression right in your browser.",
+  "description": "Compress video in your browser. Files never leave your device.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

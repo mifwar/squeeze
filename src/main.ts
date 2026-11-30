@@ -38,7 +38,7 @@ const QUALITY_HINTS: Record<QualityPreset, string> = {
   very_low: 'Smallest file · good for chat & previews',
   low: 'Balanced size & sharpness',
   medium: 'High clarity · larger output',
-  high: 'Near-lossless · minimal compression',
+  high: 'Highest quality · largest file',
 };
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -626,7 +626,7 @@ async function init() {
   if (typeof VideoEncoder === 'undefined') {
     ui.engineStatus.classList.add('unsupported');
     ui.engineStatusText.textContent = 'WebCodecs unavailable';
-    showError('Your browser does not support the WebCodecs API. Try Chrome, Safari, Edge, or Firefox.');
+    showError('This browser can’t encode video. Update it, or try Chrome, Safari, Edge, or Firefox.');
     await sharedPromise;
     return;
   }

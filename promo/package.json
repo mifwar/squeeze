@@ -1,0 +1,11 @@
+{
+  "name": "squeeze-promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "bun capture/footage.mjs && bun capture/run.mjs",
+    "music": "bun music.mjs",
+    "render": "bun render.mjs"
+  },
+  "devDependencies": { "puppeteer-core": "^24.0.0" }
+}

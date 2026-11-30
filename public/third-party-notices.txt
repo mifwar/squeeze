@@ -1,0 +1,4 @@
+Squeeze includes Mediabunny 1.66.5, unmodified.
+Copyright (c) Vanilagy and contributors. Licensed under the Mozilla Public License 2.0.
+License: https://www.mozilla.org/en-US/MPL/2.0/
+Source:  https://github.com/Vanilagy/mediabunny
