@@ -1,0 +1,4 @@
+node_modules
+# media stays local; `out/` is already ignored by the repo root
+assets/*
+!assets/run.json

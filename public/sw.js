@@ -1,4 +1,4 @@
-const APP_CACHE = 'squeeze-app-v3';
+const APP_CACHE = 'squeeze-app-v4';
 
 // Holds the active share-target transfer so the SW can stream progress to the page.
 let pendingShare = null;
@@ -61,12 +61,21 @@ function readShareWithProgress(request) {
   return state;
 }
 
+// Precache the shell plus its hashed assets, so the app works offline after a single visit.
+// Fetch '/' rather than '/index.html': the host redirects the latter, and browsers reject
+// redirected responses for navigations.
+async function precache() {
+  const cache = await caches.open(APP_CACHE);
+  const res = await fetch('/', { cache: 'reload' });
+  if (!res.ok) throw new Error(`Shell fetch failed: ${res.status}`);
+  const html = await res.clone().text();
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  await cache.addAll([...assets, '/manifest.webmanifest', '/favicon.svg', '/icon-192.png']);
+  await cache.put('/index.html', res);
+}
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(APP_CACHE).then((cache) =>
-      cache.addAll(['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png'])
-    )
-  );
+  event.waitUntil(precache());
   self.skipWaiting();
 });
 
