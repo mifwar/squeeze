@@ -23,7 +23,7 @@ interface ActiveConfig {
 }
 
 const RECOMMENDED_QUALITY: QualityPreset = 'low';
-const RECOMMENDED_MAX_RES = 1080;
+const RECOMMENDED_MAX_RES = 0;
 
 const CODEC_HINTS: Record<VideoCodec, string> = {
   avc: 'Universal playback',
@@ -163,7 +163,7 @@ function updateRecommendedSummary() {
   const codecLabel = codec === 'avc' ? 'H.264 MP4' : `${codec.toUpperCase()} MP4`;
 
   if (!state.probe) {
-    ui.recDesc.textContent = `Balanced quality · Max 1080p · Plays everywhere (${codecLabel})`;
+    ui.recDesc.textContent = `Balanced quality · Original resolution · Plays everywhere (${codecLabel})`;
     return;
   }
 
