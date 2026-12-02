@@ -1,26 +1,22 @@
 import type { VideoCodec } from 'mediabunny';
 import {
   ConversionCanceledError,
+  DEFAULT_AUDIO_BITRATE,
   compressWithWebCodecs,
   computeOutputDimensions,
   detectSupportedCodecs,
+  planFitSize,
   probeVideo,
   type CompressResult,
+  type EncodeSettings,
   type QualityPreset,
   type VideoProbe,
 } from './compressor';
 import { ComparePlayer, type CompareViewMode } from './comparePlayer';
 import { ProgressTracker, formatBytes, formatDuration } from './format';
 
-type Mode = 'recommended' | 'custom';
+type Mode = 'recommended' | 'fit' | 'custom';
 type AudioMode = 'keep' | 'mute';
-
-interface ActiveConfig {
-  codec: VideoCodec;
-  quality: QualityPreset;
-  maxShortSide: number;
-  muteAudio: boolean;
-}
 
 const RECOMMENDED_QUALITY: QualityPreset = 'low';
 const RECOMMENDED_MAX_RES = 0;
@@ -70,8 +66,6 @@ function createUrlSlot() {
 // DOM refs
 const ui = {
   themeToggle: byId<HTMLButtonElement>('theme-toggle'),
-  engineStatus: byId<HTMLSpanElement>('engine-status'),
-  engineStatusText: byId<HTMLSpanElement>('engine-status-text'),
   dropzone: byId<HTMLDivElement>('dropzone'),
   fileInput: byId<HTMLInputElement>('file-input'),
   fileInputAny: byId<HTMLInputElement>('file-input-any'),
@@ -89,6 +83,10 @@ const ui = {
   recCard: byId<HTMLDivElement>('rec-card'),
   recDesc: byId<HTMLSpanElement>('rec-desc'),
   customPanel: byId<HTMLDivElement>('custom-panel'),
+  fitCard: byId<HTMLDivElement>('fit-card'),
+  fitCustom: byId<HTMLLabelElement>('fit-custom'),
+  fitCustomInput: byId<HTMLInputElement>('fit-custom-input'),
+  fitDesc: byId<HTMLSpanElement>('fit-desc'),
   codecHint: byId<HTMLSpanElement>('codec-hint'),
   qualityHint: byId<HTMLSpanElement>('quality-hint'),
   btnCompress: byId<HTMLButtonElement>('btn-compress'),
@@ -100,8 +98,11 @@ const ui = {
   errorBanner: byId<HTMLDivElement>('error-banner'),
   resultCard: byId<HTMLElement>('result-card'),
   savingsPill: byId<HTMLSpanElement>('savings-pill'),
+  reveal: byId<HTMLDivElement>('reveal'),
+  revealThumb: byId<HTMLCanvasElement>('reveal-thumb'),
+  revealSize: byId<HTMLSpanElement>('reveal-size'),
   resultSummary: byId<HTMLSpanElement>('result-summary'),
-  resultTiming: byId<HTMLDivElement>('result-timing'),
+  resultTiming: byId<HTMLSpanElement>('result-timing'),
   barOrigVal: byId<HTMLSpanElement>('bar-orig-val'),
   barCompVal: byId<HTMLSpanElement>('bar-comp-val'),
   barCompFill: byId<HTMLDivElement>('bar-comp-fill'),
@@ -109,6 +110,7 @@ const ui = {
   btnDownload: byId<HTMLAnchorElement>('btn-download'),
   downloadLabel: byId<HTMLSpanElement>('download-label'),
   btnRecompress: byId<HTMLButtonElement>('btn-recompress'),
+  btnShare: byId<HTMLButtonElement>('btn-share'),
 };
 
 const comparePlayer = new ComparePlayer({
@@ -141,6 +143,7 @@ const state = {
     maxShortSide: RECOMMENDED_MAX_RES,
     audio: 'keep' as AudioMode,
   },
+  fitMiB: 25,
   previewMode: 'split' as CompareViewMode,
   busy: false,
   abortController: null as AbortController | null,
@@ -151,21 +154,31 @@ function getRecommendedCodec(): VideoCodec {
   return state.supportedCodecs.includes('avc') ? 'avc' : (state.supportedCodecs[0] ?? 'avc');
 }
 
-function getActiveConfig(): ActiveConfig {
-  if (state.mode === 'recommended') {
-    return {
-      codec: getRecommendedCodec(),
-      quality: RECOMMENDED_QUALITY,
-      maxShortSide: RECOMMENDED_MAX_RES,
-      muteAudio: false,
-    };
+function codecLabel(codec: VideoCodec): string {
+  return codec === 'avc' ? 'H.264 MP4' : `${codec.toUpperCase()} MP4`;
+}
+
+/** The settings the current mode would encode with. Throws when the mode can't plan for this file. */
+function getActiveSettings(): EncodeSettings {
+  switch (state.mode) {
+    case 'recommended':
+      return {
+        codec: getRecommendedCodec(),
+        quality: RECOMMENDED_QUALITY,
+        maxShortSide: RECOMMENDED_MAX_RES,
+        audioBitrate: DEFAULT_AUDIO_BITRATE,
+      };
+    case 'fit':
+      if (!state.probe) throw new Error('Fit size needs the video’s length, which couldn’t be read. Try Recommended.');
+      return { codec: getRecommendedCodec(), ...planFitSize(state.probe, state.fitMiB).settings };
+    case 'custom':
+      return {
+        codec: state.custom.codec,
+        quality: state.custom.quality,
+        maxShortSide: state.custom.maxShortSide,
+        audioBitrate: state.custom.audio === 'mute' ? null : DEFAULT_AUDIO_BITRATE,
+      };
   }
-  return {
-    codec: state.custom.codec,
-    quality: state.custom.quality,
-    maxShortSide: state.custom.maxShortSide,
-    muteAudio: state.custom.audio === 'mute',
-  };
 }
 
 function showError(msg: string | null) {
@@ -174,18 +187,31 @@ function showError(msg: string | null) {
 }
 
 function updateRecommendedSummary() {
-  const codec = getRecommendedCodec();
-  const codecLabel = codec === 'avc' ? 'H.264 MP4' : `${codec.toUpperCase()} MP4`;
+  const label = codecLabel(getRecommendedCodec());
 
   if (!state.probe) {
-    ui.recDesc.textContent = `Balanced quality · Original resolution · Plays everywhere (${codecLabel})`;
+    ui.recDesc.textContent = `Balanced quality · Original resolution · Plays everywhere (${label})`;
     return;
   }
 
   const { width, height } = state.probe;
   const out = computeOutputDimensions(width, height, RECOMMENDED_MAX_RES);
   const resText = out.scaled ? `Scales ${width}×${height} → ${out.width}×${out.height}` : `Keeps ${width}×${height}`;
-  ui.recDesc.textContent = `${resText} · Balanced quality · ${codecLabel}`;
+  ui.recDesc.textContent = `${resText} · Balanced quality · ${label}`;
+}
+
+function updateFitSummary() {
+  if (!state.probe) {
+    ui.fitDesc.textContent = 'Pick a video to see the estimate';
+    return;
+  }
+  const plan = planFitSize(state.probe, state.fitMiB);
+  const { width, height } = state.probe;
+  const out = computeOutputDimensions(width, height, plan.settings.maxShortSide);
+  const res = out.scaled ? `Scales to ${out.width}×${out.height}` : `Keeps ${width}×${height}`;
+  ui.fitDesc.textContent = plan.alreadyFits
+    ? `Already under ${state.fitMiB} MB (${formatBytes(state.probe.sizeBytes)}). Compressing may not help.`
+    : `≈ ${formatBytes(plan.estimatedBytes)} · ${res} · ${codecLabel(getRecommendedCodec())}`;
 }
 
 // Segmented control helpers
@@ -232,14 +258,11 @@ function bindSegmented<T extends string>(
 
 function setMode(mode: Mode) {
   state.mode = mode;
-  const isCustom = mode === 'custom';
-  ui.recCard.classList.toggle('hidden', isCustom);
-  ui.customPanel.classList.toggle('open', isCustom);
-  if (isCustom) {
-    requestAnimationFrame(() => {
-      ui.customPanel.querySelectorAll<HTMLElement>('.segmented').forEach(positionThumb);
-    });
-  }
+  ui.recCard.classList.toggle('hidden', mode !== 'recommended');
+  ui.fitCard.classList.toggle('hidden', mode !== 'fit');
+  ui.customPanel.classList.toggle('open', mode === 'custom');
+  // Controls that were hidden had no width to place their thumb; positionThumb skips the still-hidden ones.
+  requestAnimationFrame(() => document.querySelectorAll<HTMLElement>('.segmented').forEach(positionThumb));
 }
 
 function setFileLoading(message: string | null, loaded = 0, total = 0) {
@@ -313,6 +336,7 @@ async function selectFile(file: File) {
   ui.fileBar.classList.remove('hidden');
   ui.btnCompress.disabled = false;
   updateRecommendedSummary();
+  updateFitSummary();
 }
 
 function clearFile() {
@@ -332,6 +356,7 @@ function clearFile() {
   ui.dropzone.classList.remove('hidden');
   ui.btnCompress.disabled = true;
   updateRecommendedSummary();
+  updateFitSummary();
   showError(null);
 }
 
@@ -349,7 +374,13 @@ function updatePlayerSpec() {
 async function runCompression() {
   if (!state.file || state.busy) return;
 
-  const config = getActiveConfig();
+  let config: EncodeSettings;
+  try {
+    config = getActiveSettings();
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
+    return;
+  }
   showError(null);
   state.busy = true;
   ui.btnCompress.disabled = true;
@@ -387,7 +418,7 @@ async function runCompression() {
 
     state.lastResult = result;
     resultUrl.set(result.blob);
-    renderResult(result);
+    renderResult(result, config.audioBitrate !== null && Boolean(state.probe?.hasAudio));
   } catch (err) {
     showError(err instanceof ConversionCanceledError ? 'Compression canceled.' : err instanceof Error ? err.message : String(err));
   } finally {
@@ -402,17 +433,59 @@ async function runCompression() {
   }
 }
 
-function renderResult(res: CompressResult) {
-  const sec = res.elapsedMs / 1000;
-  const speed = res.durationSec > 0 ? ` · ${(res.durationSec / sec).toFixed(1)}× realtime` : '';
-  const ratio = res.outputBytes / res.inputBytes;
-  const diffPct = (1 - ratio) * 100;
-  const isLarger = diffPct < 0;
+function outputName(): string {
+  return `${(state.file?.name || 'video').replace(/\.[^.]+$/, '')}_compressed.mp4`;
+}
 
-  ui.savingsPill.textContent = isLarger ? `+${Math.abs(diffPct).toFixed(1)}%` : `-${diffPct.toFixed(1)}%`;
+function resultFile(res: CompressResult): File {
+  return new File([res.blob], outputName(), { type: 'video/mp4' });
+}
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let revealFrame = 0;
+
+/** The signature moment: the file chip shrinks while its size and the percentage count to the result. */
+function playReveal(res: CompressResult) {
+  const isLarger = res.outputBytes > res.inputBytes;
+  const render = (t: number) => {
+    const bytes = res.inputBytes + (res.outputBytes - res.inputBytes) * t;
+    const pct = Math.abs(1 - bytes / res.inputBytes) * 100;
+    ui.savingsPill.textContent = `${isLarger ? '+' : '−'}${pct.toFixed(1)}%`;
+    ui.revealSize.textContent = formatBytes(Math.round(bytes));
+  };
+
+  ui.revealThumb.getContext('2d')?.drawImage(ui.thumbVideo, 0, 0, ui.revealThumb.width, ui.revealThumb.height);
   ui.savingsPill.classList.toggle('larger', isLarger);
-  ui.resultSummary.textContent = `${formatBytes(res.inputBytes)} → ${formatBytes(res.outputBytes)}`;
-  ui.resultTiming.textContent = `${sec.toFixed(2)}s${speed}`;
+  cancelAnimationFrame(revealFrame);
+  ui.reveal.classList.remove('play');
+  if (reducedMotion.matches || isLarger) {
+    render(1);
+    return;
+  }
+  void ui.reveal.offsetWidth; // restart the CSS shrink
+  ui.reveal.classList.add('play');
+
+  const start = performance.now();
+  const tick = (now: number) => {
+    const t = Math.min(1, (now - start) / 1100);
+    render(1 - Math.pow(1 - t, 3)); // ease-out cubic, matches the chip's shrink
+    if (t < 1) revealFrame = requestAnimationFrame(tick);
+  };
+  render(0);
+  revealFrame = requestAnimationFrame(tick);
+}
+
+function renderResult(res: CompressResult, hasAudio: boolean) {
+  const sec = res.elapsedMs / 1000;
+  const speed = res.durationSec > 0 ? ` · ${(res.durationSec / sec).toFixed(1)}× faster than playback` : '';
+  const ratio = res.outputBytes / res.inputBytes;
+  const isLarger = ratio > 1;
+
+  playReveal(res);
+  // The bars already show both sizes; this line only speaks up when the result got bigger.
+  ui.resultSummary.textContent = 'Your original is already smaller. Keep it.';
+  ui.resultSummary.classList.toggle('hidden', !isLarger);
+  ui.resultTiming.textContent = `Done in ${sec.toFixed(1)}s${speed}`;
 
   ui.barOrigVal.textContent = formatBytes(res.inputBytes);
   ui.barCompVal.textContent = formatBytes(res.outputBytes);
@@ -422,15 +495,14 @@ function renderResult(res: CompressResult) {
   state.previewMode = 'split';
   setSegmentedValue('preview', 'split');
 
-  const stem = (state.file?.name || 'video').replace(/\.[^.]+$/, '');
   ui.btnDownload.href = resultUrl.value ?? '#';
-  ui.btnDownload.download = `${stem}_compressed.mp4`;
+  ui.btnDownload.download = outputName();
   ui.btnDownload.classList.remove('saved');
-  ui.downloadLabel.textContent = `Download MP4 (${formatBytes(res.outputBytes)})`;
+  ui.downloadLabel.textContent = isLarger ? 'Download anyway' : `Download MP4 (${formatBytes(res.outputBytes)})`;
+  ui.btnShare.classList.toggle('hidden', isLarger || !navigator.canShare?.({ files: [resultFile(res)] }));
 
   ui.resultCard.classList.remove('hidden');
   if (fileUrl.value && resultUrl.value) {
-    const hasAudio = Boolean(state.probe?.hasAudio) && !getActiveConfig().muteAudio;
     comparePlayer.load(fileUrl.value, resultUrl.value, hasAudio);
   }
   updatePlayerSpec();
@@ -443,12 +515,27 @@ function renderResult(res: CompressResult) {
 }
 
 // Event bindings
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme(theme: 'light' | 'dark') {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b0b0d' : '#f6f6f4');
+}
 ui.themeToggle.addEventListener('click', () => {
   const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem('squeeze-theme', next);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', next === 'dark' ? '#0b0b0d' : '#f6f6f4');
+  applyTheme(next);
+  // Picking the system's own theme clears the override, so the app follows the system again.
+  try {
+    if (next === (systemDark.matches ? 'dark' : 'light')) localStorage.removeItem('squeeze-theme');
+    else localStorage.setItem('squeeze-theme', next);
+  } catch {}
+});
+systemDark.addEventListener('change', (e) => {
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem('squeeze-theme');
+  } catch {}
+  if (!stored) applyTheme(e.matches ? 'dark' : 'light');
 });
 
 ui.dropzone.addEventListener('click', () => ui.fileInput.click());
@@ -502,6 +589,13 @@ ui.btnRecompress.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
+ui.btnShare.addEventListener('click', () => {
+  if (!state.lastResult) return;
+  navigator.share({ files: [resultFile(state.lastResult)] }).catch((err: unknown) => {
+    if (!(err instanceof DOMException && err.name === 'AbortError')) showError('Couldn’t open sharing. Use Download instead.');
+  });
+});
+
 ui.btnDownload.addEventListener('click', () => {
   ui.btnDownload.classList.add('saved');
   const prev = ui.downloadLabel.textContent;
@@ -516,7 +610,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
     e.preventDefault();
     if (!state.busy) ui.fileInput.click();
-  } else if (e.key === 'Enter' && state.file && !state.busy && document.activeElement?.tagName !== 'BUTTON') {
+  } else if (e.key === 'Enter' && state.file && !state.busy && (!document.activeElement || document.activeElement === document.body)) {
     void runCompression();
   } else if (e.key === 'Escape') {
     if (comparePlayer.isExpanded) {
@@ -591,8 +685,16 @@ async function consumeSharedVideo() {
 
 // Init
 async function init() {
+  if (/Android/i.test(navigator.userAgent)) ui.btnBrowseFiles.classList.remove('hidden');
+
   if ('serviceWorker' in navigator) {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if (import.meta.env.PROD) {
+      void navigator.serviceWorker.register('/sw.js').catch(() => {});
+    } else {
+      // Dev files keep their names, so a cache-first worker would serve stale code.
+      void navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => void r.unregister()));
+      void window.caches?.keys().then((keys) => keys.forEach((k) => void caches.delete(k)));
+    }
   }
 
   bindSegmented<Mode>('mode', setMode);
@@ -606,6 +708,20 @@ async function init() {
   bindSegmented<VideoCodec>('codec', (c) => {
     state.custom.codec = c;
     ui.codecHint.textContent = CODEC_HINTS[c] || '';
+  });
+  bindSegmented<'10' | '25' | '50' | 'custom'>('target', (t) => {
+    const isCustom = t === 'custom';
+    ui.fitCustom.classList.toggle('hidden', !isCustom);
+    if (isCustom) ui.fitCustomInput.focus();
+    state.fitMiB = isCustom ? Number(ui.fitCustomInput.value) || 25 : Number(t);
+    updateFitSummary();
+  });
+  ui.fitCustomInput.addEventListener('input', () => {
+    const v = Number(ui.fitCustomInput.value);
+    if (v > 0) {
+      state.fitMiB = v;
+      updateFitSummary();
+    }
   });
   bindSegmented<AudioMode>('audio', (a) => {
     state.custom.audio = a;
@@ -623,25 +739,13 @@ async function init() {
   // Start loading any shared video immediately in parallel with codec detection
   const sharedPromise = consumeSharedVideo();
 
-  if (typeof VideoEncoder === 'undefined') {
-    ui.engineStatus.classList.add('unsupported');
-    ui.engineStatusText.textContent = 'WebCodecs unavailable';
-    showError('This browser can’t encode video. Update it, or try Chrome, Safari, Edge, or Firefox.');
-    await sharedPromise;
-    return;
-  }
-
-  const supported = await detectSupportedCodecs();
+  const supported = await detectSupportedCodecs(); // [] when WebCodecs is missing entirely
   state.supportedCodecs = supported;
   if (supported.length === 0) {
-    ui.engineStatus.classList.add('unsupported');
-    ui.engineStatusText.textContent = 'No encoders found';
+    showError('This browser can’t compress video. Update it, or try Chrome, Safari, Edge, or Firefox.');
     await sharedPromise;
     return;
   }
-
-  ui.engineStatus.classList.add('ready');
-  ui.engineStatusText.textContent = 'WebCodecs Ready';
 
   const codecGroup = getSegmented('codec');
   codecGroup.querySelectorAll<HTMLButtonElement>('.seg-btn').forEach((btn) => {

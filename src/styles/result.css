@@ -1,0 +1,235 @@
+/* Result Card */
+.result-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: fadeSlideIn 320ms var(--ease-out);
+}
+
+/* Result reveal: the file shrinks while the numbers count down */
+.reveal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 2px;
+  text-align: center;
+}
+
+.reveal-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  transform: scale(0.8);
+  margin-bottom: 4px;
+}
+
+.reveal.play .reveal-chip {
+  animation: revealShrink 1100ms var(--ease-out) both;
+}
+
+@keyframes revealShrink {
+  0% { transform: scale(1.1); }
+  60% { transform: scale(0.74); }
+  75% { transform: scale(0.78); }
+  100% { transform: scale(0.8); }
+}
+
+.reveal-thumb {
+  width: 44px;
+  height: 28px;
+  border-radius: 5px;
+  background: #000;
+}
+
+.reveal-size {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.savings-pill {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--good);
+}
+
+.savings-pill.larger {
+  color: var(--warn);
+}
+
+.result-summary {
+  font-size: 0.88rem;
+  font-weight: 560;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-timing {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Size Comparison Bars */
+.size-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.size-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.76rem;
+}
+
+.size-label {
+  color: var(--text-secondary);
+}
+
+.size-val {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+  min-width: 64px;
+}
+
+.size-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.size-bar {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.size-bar.original {
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+
+.size-bar.compressed {
+  background: var(--good);
+  transition: width 650ms var(--ease-out);
+}
+
+.size-bar.compressed.larger {
+  background: var(--warn);
+}
+
+/* Video Preview */
+.player-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.player-spec {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.player-wrap video {
+  width: 100%;
+  max-height: 320px;
+  border-radius: var(--radius-md);
+  background: #000;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+/* Result Actions */
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.result-actions .primary-btn {
+  white-space: nowrap;
+}
+
+.result-actions .ghost-btn {
+  height: 42px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+.download-btn .check-icon {
+  display: none;
+}
+
+.download-btn.saved .dl-icon {
+  display: none;
+}
+
+.download-btn.saved .check-icon {
+  display: block;
+  animation: popIn 240ms var(--ease-spring);
+}
+
+@media (max-width: 540px) {
+  .player-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .player-bar .segmented.compact {
+    display: grid;
+    grid-auto-columns: 1fr;
+    width: 100%;
+  }
+
+  .player-bar .segmented.compact .seg-btn {
+    padding: 7px 10px;
+    font-size: 0.8rem;
+  }
+
+  .player-spec {
+    text-align: center;
+  }
+
+  .result-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .result-actions .primary-btn,
+  .result-actions .ghost-btn {
+    flex: none;
+    width: 100%;
+    height: 44px;
+  }
+}

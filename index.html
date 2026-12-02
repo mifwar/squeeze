@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/app.css" />
     <link rel="stylesheet" href="/src/styles/compare.css" />
+    <link rel="stylesheet" href="/src/styles/result.css" />
   </head>
   <body>
     <div class="page">
@@ -37,10 +38,6 @@
             </svg>
           </span>
           <span class="brand-name">squeeze</span>
-          <span class="pill-status" id="engine-status" title="WebCodecs API">
-            <span class="dot"></span>
-            <span id="engine-status-text">Checking WebCodecs…</span>
-          </span>
         </div>
 
         <button
@@ -82,7 +79,8 @@
                 <span class="drop-title">Drop a video here, or <span class="browse-link">browse</span></span>
                 <span class="drop-sub">MP4, MOV, WebM, MKV · Processed locally</span>
               </div>
-              <button type="button" class="drop-files-btn" id="btn-browse-files">Open file manager</button>
+              <!-- ponytail: Android only; its video/* picker hides Downloads and other folders -->
+              <button type="button" class="drop-files-btn hidden" id="btn-browse-files">Choose from Files</button>
             </div>
           </div>
 
@@ -129,8 +127,25 @@
               <div class="segmented" data-segmented="mode" role="radiogroup" aria-label="Compression mode">
                 <div class="seg-thumb" aria-hidden="true"></div>
                 <button type="button" class="seg-btn active" data-value="recommended">Recommended</button>
+                <button type="button" class="seg-btn" data-value="fit">Fit size</button>
                 <button type="button" class="seg-btn" data-value="custom">Custom</button>
               </div>
+            </div>
+
+            <!-- Fit size (visible in Fit size mode) -->
+            <div class="rec-card fit-card hidden" id="fit-card">
+              <div class="segmented" data-segmented="target" role="radiogroup" aria-label="Target file size">
+                <div class="seg-thumb" aria-hidden="true"></div>
+                <button type="button" class="seg-btn" data-value="10">10 MB</button>
+                <button type="button" class="seg-btn active" data-value="25">25 MB</button>
+                <button type="button" class="seg-btn" data-value="50">50 MB</button>
+                <button type="button" class="seg-btn" data-value="custom">Custom</button>
+              </div>
+              <label class="fit-custom hidden" id="fit-custom">
+                <input id="fit-custom-input" type="number" inputmode="decimal" min="1" step="1" value="25" aria-label="Target size in MB" />
+                <span>MB</span>
+              </label>
+              <span class="rec-desc" id="fit-desc">Pick a video to see the estimate</span>
             </div>
 
             <!-- Recommended summary (visible in Recommended mode) -->
@@ -228,12 +243,14 @@
 
         <!-- Result Card -->
         <section class="card result-card hidden" id="result-card">
-          <div class="result-top">
-            <div class="result-headline">
-              <span class="savings-pill" id="savings-pill">-0%</span>
-              <span class="result-summary" id="result-summary">0 MB → 0 MB</span>
+          <div class="reveal" id="reveal">
+            <div class="reveal-chip">
+              <canvas class="reveal-thumb" id="reveal-thumb" width="88" height="56" aria-hidden="true"></canvas>
+              <span class="reveal-size" id="reveal-size">0 MB</span>
             </div>
-            <div class="result-timing" id="result-timing">0.0s · 0.0× realtime</div>
+            <span class="savings-pill" id="savings-pill">-0%</span>
+            <span class="result-summary" id="result-summary">0 MB → 0 MB</span>
+            <span class="result-timing" id="result-timing">0.0s · 0.0× realtime</span>
           </div>
 
           <div class="size-compare">
@@ -342,13 +359,21 @@
               </svg>
               <span id="download-label">Download MP4</span>
             </a>
+            <button id="btn-share" class="ghost-btn hidden" type="button">Save or share</button>
             <button id="btn-recompress" class="ghost-btn" type="button">Tweak &amp; re-run</button>
           </div>
         </section>
       </main>
 
       <footer class="footer">
-        <span class="footer-note">No uploads · Cloudflare counts visits</span>
+        <details class="footer-privacy">
+          <summary>No uploads · Anonymous visit counts</summary>
+          <ul>
+            <li>Your video is processed in this browser tab. It's never sent anywhere.</li>
+            <li>The site is hosted on Cloudflare. Like any web host, it receives your IP address to deliver the page.</li>
+            <li>Cloudflare Web Analytics counts page views and load speed. It uses no cookies or storage and doesn't fingerprint or follow you across sites. <a href="https://www.cloudflare.com/web-analytics/" target="_blank" rel="noopener noreferrer">How it works</a></li>
+          </ul>
+        </details>
         <a class="footer-credit" href="https://mifwar.com" target="_blank" rel="noopener noreferrer">
           made by <span>mifwar</span>
         </a>

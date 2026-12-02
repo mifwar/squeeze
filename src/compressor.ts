@@ -11,8 +11,8 @@ import {
   QUALITY_LOW,
   QUALITY_MEDIUM,
   QUALITY_VERY_LOW,
+  Quality,
   getEncodableVideoCodecs,
-  type Quality,
   type VideoCodec,
 } from 'mediabunny';
 
@@ -29,12 +29,20 @@ export interface VideoProbe {
   sizeBytes: number;
 }
 
-export interface CompressOptions {
-  file: Blob;
+/** What to encode to. Everything a mode decides, nothing about the file or the run. */
+export interface EncodeSettings {
   codec: VideoCodec;
-  quality: QualityPreset;
+  /** A quality preset, or an exact video bitrate in bps (Fit size). */
+  quality: QualityPreset | { bitrate: number };
   maxShortSide: number; // 0 = original
-  muteAudio: boolean;
+  /** AAC bitrate in bps; null drops the audio track. */
+  audioBitrate: number | null;
+}
+
+export const DEFAULT_AUDIO_BITRATE = 128_000;
+
+export interface CompressOptions extends EncodeSettings {
+  file: Blob;
   hardwareAcceleration: 'no-preference' | 'prefer-hardware' | 'prefer-software';
   signal?: AbortSignal;
   onProgress?: (progress: number, processedTime: number) => void;
@@ -80,6 +88,40 @@ export function computeOutputDimensions(
   }
 
   return { width: outWidth, height: outHeight, scaled };
+}
+
+const MIB = 1024 * 1024;
+const RES_STEPS = [1080, 720, 480, 360];
+
+export interface FitPlan {
+  settings: Omit<EncodeSettings, 'codec'>;
+  estimatedBytes: number;
+  alreadyFits: boolean;
+}
+
+/** Bitrates and resolution that land the output just under `targetMiB`. */
+export function planFitSize(probe: VideoProbe, targetMiB: number): FitPlan {
+  const estimatedBytes = targetMiB * MIB * 0.95; // 5% headroom for container overhead + rate drift
+  const totalBps = (estimatedBytes * 8) / Math.max(probe.durationSec, 0.1);
+  const audioBitrate = probe.hasAudio ? (totalBps < 1_000_000 ? 64_000 : DEFAULT_AUDIO_BITRATE) : null;
+  const videoBitrate = Math.max(100_000, Math.floor(totalBps - (audioBitrate ?? 0)));
+
+  // ponytail: assumes 30 fps and a 0.05 bits-per-pixel floor; per-codec floors if AV1/HEVC users see blur
+  const shortSide = Math.min(probe.width, probe.height);
+  const fits = (side: number) => {
+    const { width, height } = computeOutputDimensions(probe.width, probe.height, side);
+    return videoBitrate / (width * height * 30) >= 0.05;
+  };
+  let maxShortSide = 0;
+  if (!fits(0)) {
+    maxShortSide = RES_STEPS.find((s) => s < shortSide && fits(s)) ?? 360;
+  }
+
+  return {
+    settings: { quality: { bitrate: videoBitrate }, maxShortSide, audioBitrate },
+    estimatedBytes,
+    alreadyFits: probe.sizeBytes <= targetMiB * MIB,
+  };
 }
 
 export async function detectSupportedCodecs(): Promise<VideoCodec[]> {
@@ -148,19 +190,17 @@ export async function compressWithWebCodecs(opts: CompressOptions): Promise<Comp
       showWarnings: false,
       video: {
         codec: opts.codec,
-        quality: QUALITY_MAP[opts.quality],
+        quality:
+          typeof opts.quality === 'string'
+            ? QUALITY_MAP[opts.quality]
+            : new Quality({ bitrate: opts.quality.bitrate, bitrateMode: 'constant' }),
         width: outWidth,
         height: outHeight,
         fit: 'fill',
         hardwareAcceleration: opts.hardwareAcceleration,
         forceTranscode: true,
       },
-      audio: opts.muteAudio
-        ? { discard: true }
-        : {
-            codec: 'aac',
-            bitrate: 128_000,
-          },
+      audio: opts.audioBitrate === null ? { discard: true } : { codec: 'aac', bitrate: opts.audioBitrate },
     });
 
     if (!conversion.isValid) {

@@ -71,6 +71,11 @@
   box-sizing: border-box;
 }
 
+::selection {
+  background: color-mix(in srgb, var(--good) 32%, transparent);
+  color: var(--text);
+}
+
 html,
 body {
   margin: 0;
