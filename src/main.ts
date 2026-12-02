@@ -158,19 +158,26 @@ function codecLabel(codec: VideoCodec): string {
   return codec === 'avc' ? 'H.264 MP4' : `${codec.toUpperCase()} MP4`;
 }
 
+function recommendedSettings(): EncodeSettings {
+  return {
+    codec: getRecommendedCodec(),
+    quality: RECOMMENDED_QUALITY,
+    maxShortSide: RECOMMENDED_MAX_RES,
+    audioBitrate: DEFAULT_AUDIO_BITRATE,
+  };
+}
+
 /** The settings the current mode would encode with. Throws when the mode can't plan for this file. */
 function getActiveSettings(): EncodeSettings {
   switch (state.mode) {
     case 'recommended':
-      return {
-        codec: getRecommendedCodec(),
-        quality: RECOMMENDED_QUALITY,
-        maxShortSide: RECOMMENDED_MAX_RES,
-        audioBitrate: DEFAULT_AUDIO_BITRATE,
-      };
-    case 'fit':
+      return recommendedSettings();
+    case 'fit': {
       if (!state.probe) throw new Error('Fit size needs the video’s length, which couldn’t be read. Try Recommended.');
-      return { codec: getRecommendedCodec(), ...planFitSize(state.probe, state.fitMiB).settings };
+      const plan = planFitSize(state.probe, state.fitMiB);
+      // Already under the target: the size isn't a constraint, so compress like Recommended (full resolution).
+      return plan.alreadyFits ? recommendedSettings() : { codec: getRecommendedCodec(), ...plan.settings };
+    }
     case 'custom':
       return {
         codec: state.custom.codec,
@@ -210,7 +217,7 @@ function updateFitSummary() {
   const out = computeOutputDimensions(width, height, plan.settings.maxShortSide);
   const res = out.scaled ? `Scales to ${out.width}×${out.height}` : `Keeps ${width}×${height}`;
   ui.fitDesc.textContent = plan.alreadyFits
-    ? `Already under ${state.fitMiB} MB (${formatBytes(state.probe.sizeBytes)}). Compressing may not help.`
+    ? `${formatBytes(state.probe.sizeBytes)} is already under ${state.fitMiB} MB. Compressing can still shrink it at full resolution.`
     : `≈ ${formatBytes(plan.estimatedBytes)} · ${res} · ${codecLabel(getRecommendedCodec())}`;
 }
 
