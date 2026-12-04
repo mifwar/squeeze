@@ -836,7 +836,18 @@
   color: inherit;
 }
 
-.footer-credit {
+.footer-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.footer-sep {
+  opacity: 0.55;
+}
+
+.footer-link {
   color: var(--text-secondary);
   text-decoration: none;
   position: relative;
@@ -848,7 +859,7 @@
   color: var(--text);
 }
 
-.footer-credit::after {
+.footer-link::after {
   content: '';
   position: absolute;
   left: 0;
@@ -861,11 +872,11 @@
   transition: transform 220ms var(--ease-out);
 }
 
-.footer-credit:hover {
+.footer-link:hover {
   color: var(--text);
 }
 
-.footer-credit:hover::after {
+.footer-link:hover::after {
   transform: scaleX(1);
 }
 
